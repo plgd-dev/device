@@ -30,6 +30,7 @@ import (
 	ocfCloud "github.com/plgd-dev/device/v2/pkg/ocf/cloud"
 	"github.com/plgd-dev/device/v2/schema"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
+	"github.com/plgd-dev/go-coap/v3/tcp/client"
 )
 
 var (
@@ -123,27 +124,33 @@ func (c *Manager) unpublishResources(ctx context.Context) error {
 			}
 			break
 		}
-		client := c.getClient()
-		if client == nil {
+		conn := c.getClient()
+		if conn == nil {
 			return errCannotUnpublishResources(errors.New("no connection"))
 		}
 		firstRun = false
-		req, err := newDeleteRequest(ctx, client, ocfCloud.ResourceDirectory)
-		if err != nil {
+		if err := c.unpublishResourcesBatch(ctx, conn, readyResouces); err != nil {
 			return errCannotUnpublishResources(err)
-		}
-		query := toQuery(c.deviceID.String(), readyResouces)
-		if err = req.AddQuery(query); err != nil {
-			return errCannotUnpublishResources(err)
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return errCannotUnpublishResources(err)
-		}
-		if resp.Code() != codes.Deleted {
-			return errCannotUnpublishResources(fmt.Errorf("unexpected status code %v", resp.Code()))
 		}
 	}
 	c.logger.Infof("resources unpublished")
+	return nil
+}
+
+func (c *Manager) unpublishResourcesBatch(ctx context.Context, conn *client.Conn, hrefs []string) error {
+	req, err := newDeleteRequest(ctx, conn, ocfCloud.ResourceDirectory)
+	if err != nil {
+		return err
+	}
+	if err = req.AddQuery(toQuery(c.deviceID.String(), hrefs)); err != nil {
+		return err
+	}
+	resp, err := conn.Do(req)
+	if err != nil {
+		return err
+	}
+	if resp.Code() != codes.Deleted {
+		return fmt.Errorf("unexpected status code %v", resp.Code())
+	}
 	return nil
 }
