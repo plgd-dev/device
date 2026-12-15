@@ -32,8 +32,8 @@ func TestGetValueFromQuery(t *testing.T) {
 	req := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	req.AddQuery("param1=value1")
-	req.AddQuery("param2=value2")
+	require.NoError(t, req.AddQuery("param1=value1"))
+	require.NoError(t, req.AddQuery("param2=value2"))
 	reqNoQuery := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
@@ -80,15 +80,15 @@ func TestInterface(t *testing.T) {
 	req := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	req.AddQuery("q1=v1")
-	req.AddQuery("if=interface")
-	req.AddQuery("q2=v2")
+	require.NoError(t, req.AddQuery("q1=v1"))
+	require.NoError(t, req.AddQuery("if=interface"))
+	require.NoError(t, req.AddQuery("q2=v2"))
 	require.Equal(t, "interface", req.Interface())
 
 	reqNoInterface := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	reqNoInterface.AddQuery("q1=v1")
+	require.NoError(t, reqNoInterface.AddQuery("q1=v1"))
 	require.Empty(t, reqNoInterface.Interface())
 
 	reqNoQuery := &net.Request{
@@ -101,22 +101,22 @@ func TestDeviceID(t *testing.T) {
 	req := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	req.AddQuery("q1=v1")
+	require.NoError(t, req.AddQuery("q1=v1"))
 	deviceID := uuid.New()
-	req.AddQuery("di=" + deviceID.String())
-	req.AddQuery("q2=v2")
+	require.NoError(t, req.AddQuery("di="+deviceID.String()))
+	require.NoError(t, req.AddQuery("q2=v2"))
 	require.Equal(t, deviceID, req.DeviceID())
 
 	reqInvalidDeviceID := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	reqInvalidDeviceID.AddQuery("di=invalid")
+	require.NoError(t, reqInvalidDeviceID.AddQuery("di=invalid"))
 	require.Equal(t, uuid.Nil, reqInvalidDeviceID.DeviceID())
 
 	reqNoDeviceID := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	reqNoDeviceID.AddQuery("q1=v1")
+	require.NoError(t, reqNoDeviceID.AddQuery("q1=v1"))
 	require.Equal(t, uuid.Nil, reqNoDeviceID.DeviceID())
 
 	reqNoQuery := &net.Request{
@@ -129,16 +129,16 @@ func TestResourceTypes(t *testing.T) {
 	req := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	req.AddQuery("q1=v1")
-	req.AddQuery("rt=type1")
-	req.AddQuery("rt=type2")
-	req.AddQuery("q2=v2")
+	require.NoError(t, req.AddQuery("q1=v1"))
+	require.NoError(t, req.AddQuery("rt=type1"))
+	require.NoError(t, req.AddQuery("rt=type2"))
+	require.NoError(t, req.AddQuery("q2=v2"))
 	require.Equal(t, []string{"type1", "type2"}, req.ResourceTypes())
 
 	reqNoResourceTypes := &net.Request{
 		Message: pool.NewMessage(context.Background()),
 	}
-	reqNoResourceTypes.AddQuery("q1=v1")
+	require.NoError(t, reqNoResourceTypes.AddQuery("q1=v1"))
 	require.Equal(t, []string{}, reqNoResourceTypes.ResourceTypes())
 
 	reqNoQuery := &net.Request{

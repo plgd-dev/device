@@ -24,7 +24,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
 	"github.com/plgd-dev/device/v2/schema/device"
@@ -201,23 +200,23 @@ func (h *deviceHandler) Handle(_ context.Context, conn *client.Conn, links schem
 	if len(h.devices) > 0 {
 		return
 	}
-	var errs *multierror.Error
+	var errs []error
 	for _, link := range links {
 		deviceID := link.GetDeviceID()
 		if deviceID == "" {
-			errs = multierror.Append(errs, MakeUnavailable(ErrCannotDetermineDeviceID))
+			errs = append(errs, MakeUnavailable(ErrCannotDetermineDeviceID))
 			continue
 		}
 		if deviceID != h.deviceID && h.deviceID != ANY_DEVICE {
 			continue
 		}
 		if len(link.ResourceTypes) == 0 {
-			errs = multierror.Append(errs, MakeUnavailable(fmt.Errorf("cannot get resource types for %v: is empty", deviceID)))
+			errs = append(errs, MakeUnavailable(fmt.Errorf("cannot get resource types for %v: is empty", deviceID)))
 			continue
 		}
 		h.devices = append(h.devices, NewDevice(h.deviceCfg, deviceID, link.ResourceTypes, link.GetEndpoints))
 	}
-	h.err = errs.ErrorOrNil()
+	h.err = errors.Join(errs...)
 	if len(h.devices) > 0 {
 		h.cancel()
 	}

@@ -18,11 +18,11 @@ package client_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/plgd-dev/device/v2/client"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
@@ -735,13 +735,13 @@ func TestObserveDiscoveryResourceWithIncrementalChangesOnDelete(t *testing.T) {
 		createSwitches(ctx, t, c, deviceID, 1)
 		toDelete := []string{test.TestResourceSwitchesInstanceHref(switchID)}
 		defer func() {
-			var errs *multierror.Error
+			var errs []error
 			for _, href := range toDelete {
 				if err := c.DeleteResource(ctx, deviceID, href, nil); err != nil {
-					errs = multierror.Append(errs, err)
+					errs = append(errs, err)
 				}
 			}
-			require.NoError(t, errs.ErrorOrNil())
+			require.NoError(t, errors.Join(errs...))
 		}()
 
 		h := testClient.MakeMockResourceObservationHandler()

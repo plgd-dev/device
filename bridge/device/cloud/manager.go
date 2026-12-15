@@ -454,14 +454,7 @@ func (c *Manager) serveCOAP(w mux.ResponseWriter, request *mux.Message) {
 		}
 		return
 	}
-	request.AddQuery("di=" + c.deviceID.String())
-	r := net.Request{
-		Message:   request.Message,
-		Endpoints: nil,
-		Conn:      w.Conn(),
-	}
-	h := c.getHandler(&r)
-	resp, err := h(&r)
+	resp, err := c.handleRequest(w, request)
 	if err != nil {
 		resp = net.CreateResponseError(request.Context(), err, request.Token())
 	}
@@ -471,6 +464,19 @@ func (c *Manager) serveCOAP(w mux.ResponseWriter, request *mux.Message) {
 		resp.SetType(w.Message().Type())
 		w.SetMessage(resp)
 	}
+}
+
+func (c *Manager) handleRequest(w mux.ResponseWriter, request *mux.Message) (*pool.Message, error) {
+	if err := request.AddQuery("di=" + c.deviceID.String()); err != nil {
+		return nil, fmt.Errorf("cannot add device ID to the request query: %w", err)
+	}
+	r := net.Request{
+		Message:   request.Message,
+		Endpoints: nil,
+		Conn:      w.Conn(),
+	}
+	h := c.getHandler(&r)
+	return h(&r)
 }
 
 func (c *Manager) replaceClient(client *client.Conn) *client.Conn {
@@ -519,6 +525,8 @@ func (c *Manager) dial(ctx context.Context) error {
 			}
 			return coap.VerifyCloudCertificate(cert, cloudID)
 		}),
+		// VerifyPeerCertificate does not run for resumed sessions
+		SessionTicketsDisabled: true,
 	}
 
 	ep := schema.Endpoint{

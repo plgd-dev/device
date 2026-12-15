@@ -107,7 +107,7 @@ func init() {
 	panicIfErr(err)
 	// force the use of a secure endpoint
 	secureEndpoints := link.Endpoints.FilterSecureEndpoints()
-	if (len(secureEndpoints)) != 0 {
+	if len(secureEndpoints) != 0 {
 		link.Endpoints = secureEndpoints
 	}
 

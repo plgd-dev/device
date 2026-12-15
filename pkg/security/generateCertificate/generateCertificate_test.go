@@ -141,7 +141,7 @@ func TestGenerateCSR(t *testing.T) {
 				require.NoError(t, err)
 				x509ExtKeyUsages, unknownKeyUsages, err := cfg.X509ExtKeyUsages()
 				require.NoError(t, err)
-				var extKeyUsages []asn1.ObjectIdentifier
+				extKeyUsages := make([]asn1.ObjectIdentifier, 0, len(x509ExtKeyUsages)+len(unknownKeyUsages))
 				for _, e := range x509ExtKeyUsages {
 					eku, ok := generateCertificate.OidFromExtKeyUsage(e)
 					require.True(t, ok)

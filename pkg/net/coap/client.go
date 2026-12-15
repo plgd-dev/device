@@ -28,7 +28,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-multierror"
 	piondtls "github.com/pion/dtls/v3"
 	codecOcf "github.com/plgd-dev/device/v2/pkg/codec/ocf"
 	"github.com/plgd-dev/go-coap/v3/dtls"
@@ -38,6 +37,7 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message/status"
 	"github.com/plgd-dev/go-coap/v3/options"
 	"github.com/plgd-dev/go-coap/v3/tcp"
+	tcpClient "github.com/plgd-dev/go-coap/v3/tcp/client"
 	"github.com/plgd-dev/go-coap/v3/udp"
 )
 
@@ -389,8 +389,8 @@ func DialUDP(ctx context.Context, addr string, opts ...udp.Option) (*ClientClose
 
 func DialTCP(ctx context.Context, addr string, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
-	dopts := make([]tcp.Option, 0, len(opts)+4)
-	dopts = append(dopts, getDefaultTCPOptions(ctx, nil)...)
+	dopts := make([]tcp.Option, 0, len(opts)+3)
+	dopts = append(dopts, getDefaultTCPOptions(ctx)...)
 	dopts = append(dopts, opts...)
 	c, err := tcp.Dial(addr, dopts...)
 	if err != nil {
@@ -438,18 +438,16 @@ func NewVerifyPeerCertificate(rootCAs *x509.CertPool, verifyPeerCertificate func
 	}
 }
 
-func getDefaultTCPOptions(ctx context.Context, tlsCfg *tls.Config) []tcp.Option {
-	dopts := make([]tcp.Option, 0, 4)
+func getDefaultTCPOptions(ctx context.Context) []tcp.Option {
+	dopts := make([]tcp.Option, 0, 3)
 	dopts = append(dopts, options.WithErrors(func(error) {
 		// ignore by default
 	}), options.WithMessagePool(pool.New(0, 0)))
-	if tlsCfg != nil {
-		dopts = append(dopts, options.WithTLS(tlsCfg))
-	}
 	deadline, ok := ctx.Deadline()
 	if ok {
+		// a timeout that is not positive means no timeout, so an expired context gets the shortest one
 		dopts = append(dopts, options.WithDialer(&net.Dialer{
-			Timeout: time.Until(deadline),
+			Timeout: max(time.Until(deadline), time.Nanosecond),
 		}))
 	}
 	return dopts
@@ -458,11 +456,34 @@ func getDefaultTCPOptions(ctx context.Context, tlsCfg *tls.Config) []tcp.Option 
 func DialTCPSecure(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
 	dopts := make([]tcp.Option, 0, len(opts)+4)
-	dopts = append(dopts, getDefaultTCPOptions(ctx, tlsCfg)...)
+	dopts = append(dopts, getDefaultTCPOptions(ctx)...)
+	if tlsCfg != nil {
+		// the caller's options can still override the TLS configuration
+		dopts = append(dopts, options.WithTLS(tlsCfg))
+	}
 	dopts = append(dopts, opts...)
-	c, err := tcp.Dial(addr, dopts...)
+	cfg := tcpClient.DefaultConfig
+	for _, o := range dopts {
+		o.TCPClientApply(&cfg)
+	}
+	tlsCfg = cfg.TLSCfg
+	// go-coap's tcp.Dial bounds the TLS handshake by its own timeout, so connect here: as before, the dialer's
+	// timeout (from the ctx deadline or go-coap's default) and ctx bound the connect and the handshake together
+	var conn net.Conn
+	var err error
+	if tlsCfg != nil {
+		dialer := tls.Dialer{NetDialer: cfg.Dialer, Config: tlsCfg}
+		conn, err = dialer.DialContext(ctx, cfg.Net, addr)
+	} else {
+		conn, err = cfg.Dialer.DialContext(ctx, cfg.Net, addr)
+	}
 	if err != nil {
 		return nil, err
+	}
+	dopts = append(dopts, options.WithCloseSocket())
+	c, err := tcp.Client(conn, dopts...)
+	if err != nil {
+		return nil, errors.Join(err, conn.Close())
 	}
 	c.AddOnClose(func() {
 		h.OnClose(nil)
@@ -495,14 +516,9 @@ func DialUDPSecure(ctx context.Context, addr string, dtlsCfg *piondtls.Config, o
 		return nil, err
 	}
 	if dtlsConn, ok := c.NetConn().(*piondtls.Conn); ok {
-		var errors *multierror.Error
 		err = dtlsConn.HandshakeContext(ctx)
 		if err != nil {
-			errors = multierror.Append(errors, err)
-			if errC := c.Close(); errC != nil {
-				errors = multierror.Append(errors, errC)
-			}
-			return nil, errors
+			return nil, errors.Join(err, c.Close())
 		}
 	}
 	c.AddOnClose(func() {

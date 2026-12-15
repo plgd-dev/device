@@ -131,13 +131,13 @@ func (h *observationHandler) HandleMessage(ctx context.Context, decode decodeFun
 	h.handleMessageLocked(ctx, decode)
 }
 
-func (h *observationHandler) HandleFirstMessage() {
+func (h *observationHandler) HandleFirstMessage(ctx context.Context) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if h.firstMessage == nil {
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	h.handleMessageLocked(ctx, h.firstMessage)
 }
@@ -222,7 +222,8 @@ func (c *Client) ObserveResource(
 	}
 	h.observations.Store(resourceObservationID.String(), &obsHandler)
 	if loaded {
-		go obsHandler.HandleFirstMessage()
+		// the first message is delivered after the request returns, so it must not be canceled with the request
+		go obsHandler.HandleFirstMessage(context.WithoutCancel(ctx))
 		return getObservationID(key, resourceObservationID.String()), nil
 	}
 

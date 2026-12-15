@@ -27,6 +27,7 @@ import (
 	"hash/crc64"
 	"io"
 	"reflect"
+	"sync/atomic"
 
 	"github.com/plgd-dev/device/v2/bridge/net"
 	"github.com/plgd-dev/device/v2/pkg/codec/ocf"
@@ -37,7 +38,6 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
 	"github.com/plgd-dev/go-coap/v3/pkg/sync"
-	"go.uber.org/atomic"
 )
 
 type GetHandlerFunc func(*net.Request) (*pool.Message, error)
@@ -249,7 +249,8 @@ func (r *Resource) observerHandler(req *net.Request, createSubscription bool) (*
 		return r.getHandler(req)
 	}
 	req.Hijack()
-	sequence := atomic.NewUint32(1)
+	var sequence atomic.Uint32
+	sequence.Store(1)
 	var cancel func()
 	var err error
 	var deduplicationNotification atomic.Uint64
@@ -259,7 +260,7 @@ func (r *Resource) observerHandler(req *net.Request, createSubscription bool) (*
 			if deduplicationNotification.Swap(d) == d {
 				return
 			}
-			resp.SetObserve(sequence.Inc())
+			resp.SetObserve(sequence.Add(1))
 		} else {
 			defer r.removeSubscription(req.Conn.RemoteAddr().String())
 			resp, err = CreateResponseBadRequest(req.Conn.Context(), fmt.Errorf("error while observing %s: %w", r.Href, err))
@@ -292,7 +293,7 @@ func (r *Resource) observerHandler(req *net.Request, createSubscription bool) (*
 	d := calcCRC64(resp.Body())
 	deduplicationNotification.Store(d)
 	resp.SetToken(req.Token())
-	resp.SetObserve(sequence.Inc())
+	resp.SetObserve(sequence.Add(1))
 	oldSub, oldLoaded := r.createdSubscription.Replace(req.Conn.RemoteAddr().String(), &subscription{
 		done:   req.Context().Done(),
 		cancel: cancel,

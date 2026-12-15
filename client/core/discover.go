@@ -133,10 +133,9 @@ func DialDiscoveryAddresses(ctx context.Context, cfg DiscoveryConfiguration, err
 	msgIDudp6 := msgIDudp4 + ^uint16(0)/2
 
 	for _, address := range cfg.MulticastAddressUDP4 {
-		multicastOptions := []net.MulticastOption{
+		multicastOptions := append([]net.MulticastOption{
 			net.WithMulticastHoplimit(getHopLimit(address, cfg.MulticastHopLimit)),
-		}
-		multicastOptions = append(multicastOptions, cfg.MulticastOptions...)
+		}, cfg.MulticastOptions...)
 		c, err := newDiscoveryClient("udp4", address, msgIDudp4, timeout, errFn, multicastOptions)
 		if err != nil {
 			errFn(err)
@@ -145,10 +144,9 @@ func DialDiscoveryAddresses(ctx context.Context, cfg DiscoveryConfiguration, err
 		out = append(out, c)
 	}
 	for _, address := range cfg.MulticastAddressUDP6 {
-		multicastOptions := []net.MulticastOption{
+		multicastOptions := append([]net.MulticastOption{
 			net.WithMulticastHoplimit(getHopLimit(address, cfg.MulticastHopLimit)),
-		}
-		multicastOptions = append(multicastOptions, cfg.MulticastOptions...)
+		}, cfg.MulticastOptions...)
 		c, err := newDiscoveryClient("udp6", address, msgIDudp6, timeout, errFn, multicastOptions)
 		if err != nil {
 			errFn(err)

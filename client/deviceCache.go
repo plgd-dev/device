@@ -18,13 +18,13 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/plgd-dev/device/v2/client/core"
 	"github.com/plgd-dev/go-coap/v3/pkg/cache"
-	"go.uber.org/atomic"
 )
 
 type DeviceCache struct {
@@ -211,16 +211,16 @@ func (c *DeviceCache) LoadAndDeleteDevices(deviceIDFilter []string) []*core.Devi
 }
 
 func (c *DeviceCache) Close(ctx context.Context) error {
-	var errors *multierror.Error
+	var errs []error
 	if c.closed.CompareAndSwap(false, true) {
 		close(c.done)
 	}
 	for _, val := range c.devicesCache.LoadAndDeleteAll() {
 		err := val.Data().Close(ctx)
 		if err != nil {
-			errors = multierror.Append(errors, err)
+			errs = append(errs, err)
 		}
 	}
 
-	return errors.ErrorOrNil()
+	return errors.Join(errs...)
 }

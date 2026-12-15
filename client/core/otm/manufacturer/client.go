@@ -108,6 +108,8 @@ func (c *Client) Dial(ctx context.Context, addr kitNet.Addr) (*coap.ClientCloseH
 			InsecureSkipVerify:    true, //nolint:gosec
 			Certificates:          []tls.Certificate{c.manufacturerCertificate},
 			VerifyPeerCertificate: coap.NewVerifyPeerCertificate(rootCAs, func(*x509.Certificate) error { return nil }),
+			// VerifyPeerCertificate does not run for resumed sessions
+			SessionTicketsDisabled: true,
 		}
 		return c.dialTLS(ctx, addr.String(), &tlsConfig)
 	}

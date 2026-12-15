@@ -30,7 +30,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/plgd-dev/device/v2/client/core"
 	"github.com/plgd-dev/device/v2/pkg/codec/cbor"
 	"github.com/plgd-dev/device/v2/pkg/codec/json"
@@ -239,14 +238,14 @@ func (s coAPServers) Stop() {
 }
 
 func (s coAPServers) Close() error {
-	var errors *multierror.Error
+	var errs []error
 	for _, cs := range s {
 		err := cs.l.Close()
 		if err != nil {
-			errors = multierror.Append(errors, err)
+			errs = append(errs, err)
 		}
 	}
-	return errors.ErrorOrNil()
+	return errors.Join(errs...)
 }
 
 func getPortFromAddress(addr gonet.Addr) (string, error) {
@@ -440,15 +439,15 @@ func (n *Net) Serve() error {
 		}(cs)
 	}
 	wg.Wait()
-	var errors *multierror.Error
+	var errs []error
 	for {
 		select {
 		case err := <-errCh:
 			if err != nil {
-				errors = multierror.Append(errors, err)
+				errs = append(errs, err)
 			}
 		default:
-			return errors.ErrorOrNil()
+			return errors.Join(errs...)
 		}
 	}
 }

@@ -185,8 +185,8 @@ func (cfg Configuration) AsnKeyUsages() (asn1.BitString, error) {
 	}
 
 	var a [2]byte
-	a[0] = reverseBitsInAByte(byte(ku))
-	a[1] = reverseBitsInAByte(byte(ku >> 8))
+	a[0] = reverseBitsInAByte(byte(ku & 0xff))
+	a[1] = reverseBitsInAByte(byte((ku >> 8) & 0xff))
 
 	l := 1
 	if a[1] != 0 {
