@@ -17,20 +17,30 @@
 package test
 
 import (
+	"context"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-func DockerStopDevsim(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "docker", "kill", DockerDevsimName)
+const dockerCommandTimeout = time.Minute
+
+// runDocker runs a docker command. It does not use the canceled context of a finished test, so it also works
+// from t.Cleanup.
+func runDocker(t *testing.T, args ...string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), dockerCommandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...) // NOSONAR: test helper, docker is resolved from the PATH of the test environment
 	err := cmd.Run()
 	require.NoError(t, err)
 }
 
+func DockerStopDevsim(t *testing.T) {
+	runDocker(t, "kill", DockerDevsimName)
+}
+
 func DockerStartDevsim(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "docker", "start", DockerDevsimName)
-	err := cmd.Run()
-	require.NoError(t, err)
+	runDocker(t, "start", DockerDevsimName)
 }

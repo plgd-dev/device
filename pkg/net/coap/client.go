@@ -457,14 +457,16 @@ func DialTCPSecure(ctx context.Context, addr string, tlsCfg *tls.Config, opts ..
 	h := NewOnCloseHandler()
 	dopts := make([]tcp.Option, 0, len(opts)+4)
 	dopts = append(dopts, getDefaultTCPOptions(ctx)...)
+	if tlsCfg != nil {
+		// the caller's options can still override the TLS configuration
+		dopts = append(dopts, options.WithTLS(tlsCfg))
+	}
 	dopts = append(dopts, opts...)
 	cfg := tcpClient.DefaultConfig
 	for _, o := range dopts {
 		o.TCPClientApply(&cfg)
 	}
-	if tlsCfg == nil {
-		tlsCfg = cfg.TLSCfg
-	}
+	tlsCfg = cfg.TLSCfg
 	// go-coap's tcp.Dial bounds the TLS handshake by its own timeout, so connect here: as before, the dialer's
 	// timeout (from the ctx deadline or go-coap's default) and ctx bound the connect and the handshake together
 	var conn net.Conn

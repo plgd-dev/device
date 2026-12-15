@@ -2,7 +2,7 @@
 [![Coverage Status](https://codecov.io/gh/plgd-dev/device/branch/main/graph/badge.svg)](https://codecov.io/gh/plgd-dev/device)
 [![Go Report Card](https://goreportcard.com/badge/plgd-dev/device)](https://goreportcard.com/report/plgd-dev/device)
 [![Gitter](https://badges.gitter.im/ocfcloud/Lobby.svg)](https://gitter.im/ocfcloud/Lobby?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=plgd-dev_sdk&metric=alert_status)](https://sonarcloud.io/dashboard?id=plgd-dev_sdk)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=plgd-dev_device&metric=alert_status)](https://sonarcloud.io/dashboard?id=plgd-dev_device)
 
 # Device
 
