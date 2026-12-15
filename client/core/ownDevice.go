@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/go-multierror"
 	"github.com/pion/dtls/v3"
 	"github.com/plgd-dev/device/v2/client/core/otm"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
@@ -282,25 +281,25 @@ func (d *Device) setDoxmDeviceID(ctx context.Context, cc *coap.ClientCloseHandle
 }
 
 func getTLSClient(ctx context.Context, links schema.ResourceLinks, otmClient otm.Client) (*coap.ClientCloseHandler, kitNet.Addr, error) {
-	var errs *multierror.Error
+	var errs []error
 	for _, link := range links {
 		if addr, err := link.GetUDPSecureAddr(); err == nil {
 			tlsClient, err := otmClient.Dial(ctx, addr)
 			if err == nil {
 				return tlsClient, addr, nil
 			}
-			errs = multierror.Append(errs, fmt.Errorf("cannot connect to %v: %w", addr.URL(), err))
+			errs = append(errs, fmt.Errorf("cannot connect to %v: %w", addr.URL(), err))
 		}
 		if addr, err := link.GetTCPSecureAddr(); err == nil {
 			tlsClient, err := otmClient.Dial(ctx, addr)
 			if err == nil {
 				return tlsClient, addr, nil
 			}
-			errs = multierror.Append(errs, fmt.Errorf("cannot connect to %v: %w", addr.URL(), err))
+			errs = append(errs, fmt.Errorf("cannot connect to %v: %w", addr.URL(), err))
 		}
 	}
-	if errs.ErrorOrNil() != nil {
-		return nil, kitNet.Addr{}, errs
+	if len(errs) > 0 {
+		return nil, kitNet.Addr{}, errors.Join(errs...)
 	}
 	return nil, kitNet.Addr{}, errors.New("not found")
 }

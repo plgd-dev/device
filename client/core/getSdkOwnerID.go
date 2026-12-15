@@ -21,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 )
 
@@ -38,22 +37,22 @@ func getSdkOwnerID(getCertificate GetCertificateFunc) (string, error) {
 		return "", MakeInternal(getSdkError(err))
 	}
 
-	var errors *multierror.Error
+	var errs []error
 
 	for _, c := range cert.Certificate {
 		x509cert, err := x509.ParseCertificate(c)
 		if err != nil {
-			errors = multierror.Append(errors, err)
+			errs = append(errs, err)
 			continue
 		}
 		id, err := coap.GetDeviceIDFromIdentityCertificate(x509cert)
 		if err != nil {
-			errors = multierror.Append(errors, err)
+			errs = append(errs, err)
 			continue
 		}
 		return id, nil
 	}
-	return "", MakeInternal(fmt.Errorf("cannot get sdk id: %w", errors))
+	return "", MakeInternal(fmt.Errorf("cannot get sdk id: %w", errors.Join(errs...)))
 }
 
 // GetSdkOwnerID returns sdk ownerID from sdk identity certificate.

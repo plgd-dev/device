@@ -26,13 +26,11 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/pion/dtls/v3"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
 	coapSync "github.com/plgd-dev/go-coap/v3/pkg/sync"
 	"github.com/plgd-dev/kit/v2/net"
-	uberAtom "go.uber.org/atomic"
 	"golang.org/x/sync/semaphore"
 )
 
@@ -47,8 +45,8 @@ type DeviceConfiguration struct {
 }
 
 type Device struct {
-	deviceID  uberAtom.String
-	foundByIP uberAtom.String
+	deviceID  atomicString
+	foundByIP atomicString
 	cfg       DeviceConfiguration
 
 	observations *coapSync.Map[string, *observation]
@@ -187,21 +185,21 @@ func (d *Device) popConnections() []*conn {
 
 // Close closes open connections to the device.
 func (d *Device) Close(ctx context.Context) error {
-	var errs *multierror.Error
+	var errs []error
 	if err := d.closeObservations(ctx); err != nil {
-		errs = multierror.Append(errs, err)
+		errs = append(errs, err)
 	}
 
 	for _, conn := range d.popConnections() {
 		if errC := conn.Close(); errC != nil && !errors.Is(errC, goNet.ErrClosed) {
-			errs = multierror.Append(errs, errC)
+			errs = append(errs, errC)
 		}
 		// wait for closing socket
 		<-conn.Done()
 	}
 
-	if errs.ErrorOrNil() != nil {
-		return MakeInternal(fmt.Errorf("cannot close device %v: %w", d.DeviceID(), errs))
+	if len(errs) > 0 {
+		return MakeInternal(fmt.Errorf("cannot close device %v: %w", d.DeviceID(), errors.Join(errs...)))
 	}
 	return nil
 }
@@ -224,6 +222,8 @@ func (d *Device) dialTLS(ctx context.Context, addr string, tlsConfig *TLSConfig,
 		ClientCAs:             rootCAs,
 		Certificates:          []tls.Certificate{cert},
 		VerifyPeerCertificate: coap.NewVerifyPeerCertificate(rootCAs, verifyPeerCertificate),
+		// VerifyPeerCertificate does not run for resumed sessions
+		SessionTicketsDisabled: true,
 	}
 
 	return d.cfg.DialTLS(ctx, addr, &tlsCfg)
@@ -329,18 +329,18 @@ func (d *Device) connectToEndpoint(ctx context.Context, endpoint schema.Endpoint
 }
 
 func (d *Device) connectToEndpoints(ctx context.Context, endpoints schema.Endpoints) (net.Addr, *coap.ClientCloseHandler, error) {
-	var errs *multierror.Error
+	var errs []error
 
 	for _, endpoint := range endpoints {
 		addr, conn, err := d.connectToEndpoint(ctx, endpoint)
 		if err != nil {
-			errs = multierror.Append(errs, err)
+			errs = append(errs, err)
 			continue
 		}
 		return addr, conn, nil
 	}
-	if errs.ErrorOrNil() != nil {
-		return net.Addr{}, nil, errs
+	if len(errs) > 0 {
+		return net.Addr{}, nil, errors.Join(errs...)
 	}
 	return net.Addr{}, nil, MakeInternal(errors.New("cannot connect to empty endpoints"))
 }
@@ -372,4 +372,20 @@ func (d *Device) DeviceTypes() []string {
 	deviceTypes := d.private.deviceTypes
 	d.private.lock.Unlock()
 	return deviceTypes
+}
+
+// atomicString is a string that can be read and written concurrently; its zero value holds "".
+type atomicString struct {
+	v atomic.Pointer[string]
+}
+
+func (s *atomicString) Load() string {
+	if p := s.v.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+func (s *atomicString) Store(v string) {
+	s.v.Store(&v)
 }

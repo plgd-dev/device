@@ -39,10 +39,9 @@ func getDetails(ctx context.Context, d *core.Device, links schema.ResourceLinks,
 		return nil, fmt.Errorf("cannot find device resource at links %+v", links)
 	}
 	var dev device.Device
-	opts := []func(message.Options) message.Options{
+	opts := append([]func(message.Options) message.Options{
 		coap.WithInterface(interfaces.OC_IF_BASELINE),
-	}
-	opts = append(opts, optsArgs...)
+	}, optsArgs...)
 	err := d.GetResource(ctx, link[0], &dev, opts...)
 	if err != nil {
 		return nil, err

@@ -28,7 +28,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-multierror"
 	piondtls "github.com/pion/dtls/v3"
 	codecOcf "github.com/plgd-dev/device/v2/pkg/codec/ocf"
 	"github.com/plgd-dev/go-coap/v3/dtls"
@@ -389,7 +388,7 @@ func DialUDP(ctx context.Context, addr string, opts ...udp.Option) (*ClientClose
 
 func DialTCP(ctx context.Context, addr string, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
-	dopts := make([]tcp.Option, 0, len(opts)+4)
+	dopts := make([]tcp.Option, 0, len(opts)+5)
 	dopts = append(dopts, getDefaultTCPOptions(ctx, nil)...)
 	dopts = append(dopts, opts...)
 	c, err := tcp.Dial(addr, dopts...)
@@ -439,7 +438,7 @@ func NewVerifyPeerCertificate(rootCAs *x509.CertPool, verifyPeerCertificate func
 }
 
 func getDefaultTCPOptions(ctx context.Context, tlsCfg *tls.Config) []tcp.Option {
-	dopts := make([]tcp.Option, 0, 4)
+	dopts := make([]tcp.Option, 0, 5)
 	dopts = append(dopts, options.WithErrors(func(error) {
 		// ignore by default
 	}), options.WithMessagePool(pool.New(0, 0)))
@@ -448,16 +447,19 @@ func getDefaultTCPOptions(ctx context.Context, tlsCfg *tls.Config) []tcp.Option 
 	}
 	deadline, ok := ctx.Deadline()
 	if ok {
+		// a timeout that is not positive means no timeout, so an expired context gets the shortest one
+		timeout := max(time.Until(deadline), time.Nanosecond)
+		// go-coap runs the TLS handshake after the dialer connects, bounded by the handshake timeout and not by the dialer
 		dopts = append(dopts, options.WithDialer(&net.Dialer{
-			Timeout: time.Until(deadline),
-		}))
+			Timeout: timeout,
+		}), options.WithHandshakeTimeout(timeout))
 	}
 	return dopts
 }
 
 func DialTCPSecure(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
-	dopts := make([]tcp.Option, 0, len(opts)+4)
+	dopts := make([]tcp.Option, 0, len(opts)+5)
 	dopts = append(dopts, getDefaultTCPOptions(ctx, tlsCfg)...)
 	dopts = append(dopts, opts...)
 	c, err := tcp.Dial(addr, dopts...)
@@ -495,14 +497,9 @@ func DialUDPSecure(ctx context.Context, addr string, dtlsCfg *piondtls.Config, o
 		return nil, err
 	}
 	if dtlsConn, ok := c.NetConn().(*piondtls.Conn); ok {
-		var errors *multierror.Error
 		err = dtlsConn.HandshakeContext(ctx)
 		if err != nil {
-			errors = multierror.Append(errors, err)
-			if errC := c.Close(); errC != nil {
-				errors = multierror.Append(errors, errC)
-			}
-			return nil, errors
+			return nil, errors.Join(err, c.Close())
 		}
 	}
 	c.AddOnClose(func() {

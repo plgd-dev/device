@@ -83,15 +83,14 @@ func NewBridgedDeviceWithConfig(t *testing.T, s *service.Service, cfg device.Con
 		caPool := cloud.MakeCAPool(func() []*x509.Certificate {
 			return test.GetRootCA(t)
 		}, false)
-		deviceOpts := []device.Option{
+		// opts are appended after the defaults, so they can override them
+		deviceOpts := append([]device.Option{
 			device.WithCAPool(caPool),
 			device.WithGetCertificates(func(string) []tls.Certificate {
 				return []tls.Certificate{test.GetMfgCertificate(t)}
 			}),
 			device.WithLogger(device.NewLogger(di, log.LevelDebug)),
-		}
-		// allow to override default options
-		deviceOpts = append(deviceOpts, opts...)
+		}, opts...)
 		return device.New(cfg, deviceOpts...)
 	}
 	d, err := s.CreateDevice(cfg.ID, newDevice)

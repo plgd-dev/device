@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"github.com/plgd-dev/device/v2/client/core"
@@ -29,7 +30,6 @@ import (
 	"github.com/plgd-dev/device/v2/schema/device"
 	coapSync "github.com/plgd-dev/go-coap/v3/pkg/sync"
 	"github.com/plgd-dev/go-coap/v3/udp/client"
-	"go.uber.org/atomic"
 )
 
 type DevicesObservationEvent_type uint8

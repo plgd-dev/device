@@ -454,7 +454,10 @@ func (c *Manager) serveCOAP(w mux.ResponseWriter, request *mux.Message) {
 		}
 		return
 	}
-	request.AddQuery("di=" + c.deviceID.String())
+	if err := request.AddQuery("di=" + c.deviceID.String()); err != nil {
+		c.logger.Errorf("cannot add device ID to the request query: %v", err)
+		return
+	}
 	r := net.Request{
 		Message:   request.Message,
 		Endpoints: nil,
@@ -519,6 +522,8 @@ func (c *Manager) dial(ctx context.Context) error {
 			}
 			return coap.VerifyCloudCertificate(cert, cloudID)
 		}),
+		// VerifyPeerCertificate does not run for resumed sessions
+		SessionTicketsDisabled: true,
 	}
 
 	ep := schema.Endpoint{

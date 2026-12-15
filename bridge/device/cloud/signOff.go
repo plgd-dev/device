@@ -40,8 +40,12 @@ func newSignOffReq(ctx context.Context, c *client.Conn, deviceID, userID string)
 		return nil, err
 	}
 	req.SetCode(codes.DELETE)
-	req.AddQuery("di=" + deviceID)
-	req.AddQuery("uid=" + userID)
+	if err = req.AddQuery("di=" + deviceID); err != nil {
+		return nil, err
+	}
+	if err = req.AddQuery("uid=" + userID); err != nil {
+		return nil, err
+	}
 	return req, nil
 }
 

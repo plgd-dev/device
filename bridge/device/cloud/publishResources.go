@@ -133,7 +133,9 @@ func (c *Manager) unpublishResources(ctx context.Context) error {
 			return errCannotUnpublishResources(err)
 		}
 		query := toQuery(c.deviceID.String(), readyResouces)
-		req.AddQuery(query)
+		if err = req.AddQuery(query); err != nil {
+			return errCannotUnpublishResources(err)
+		}
 		resp, err := client.Do(req)
 		if err != nil {
 			return errCannotUnpublishResources(err)

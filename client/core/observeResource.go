@@ -18,16 +18,16 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/go-multierror"
 	"github.com/plgd-dev/device/v2/pkg/codec/ocf"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
 	"github.com/plgd-dev/go-coap/v3/message"
-	"go.uber.org/atomic"
 )
 
 func (d *Device) ObserveResourceWithCodec(
@@ -93,14 +93,14 @@ func (d *Device) closeObservations(ctx context.Context) error {
 		obs = append(obs, observationID)
 		return false
 	})
-	var errors *multierror.Error
+	var errs []error
 	for _, observationID := range obs {
 		_, err := d.stopObservingResource(ctx, observationID, true)
 		if err != nil {
-			errors = multierror.Append(errors, err)
+			errs = append(errs, err)
 		}
 	}
-	return errors.ErrorOrNil()
+	return errors.Join(errs...)
 }
 
 type observation struct {

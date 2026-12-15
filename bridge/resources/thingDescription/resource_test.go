@@ -86,6 +86,16 @@ func getThingDescription(t *testing.T, data interface{}) wotTD.ThingDescription 
 	return td
 }
 
+// requireEqualThingDescription compares the JSON forms: decoding may leave the
+// unknown fields of an element as nil or as an empty map, which encode the same.
+func requireEqualThingDescription(t *testing.T, expected, got wotTD.ThingDescription) {
+	expectedJSON, err := v2json.Marshal(expected)
+	require.NoError(t, err)
+	gotJSON, err := v2json.Marshal(got)
+	require.NoError(t, err)
+	require.JSONEq(t, string(expectedJSON), string(gotJSON))
+}
+
 func getEndpoint(t *testing.T, c *client.Client, deviceID string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -190,7 +200,7 @@ func TestGetThingDescription(t *testing.T) {
 			}
 			require.NoError(t, err)
 			got.ETag = nil
-			require.Equal(t, tt.want, getThingDescription(t, got.Body))
+			requireEqualThingDescription(t, tt.want, getThingDescription(t, got.Body))
 		})
 	}
 }
@@ -240,7 +250,7 @@ func TestObserveThingDescription(t *testing.T) {
 	var originalResource map[interface{}]interface{}
 	err = n(&originalResource)
 	require.NoError(t, err)
-	require.Equal(t, getPatchedTD(td, d, epURI), getThingDescription(t, originalResource))
+	requireEqualThingDescription(t, getPatchedTD(td, d, epURI), getThingDescription(t, originalResource))
 
 	base, err := url.Parse("http://localhost:8080")
 	require.NoError(t, err)
@@ -257,5 +267,5 @@ func TestObserveThingDescription(t *testing.T) {
 	var changedResource map[interface{}]interface{}
 	err = n(&changedResource)
 	require.NoError(t, err)
-	require.Equal(t, td2, getThingDescription(t, changedResource))
+	requireEqualThingDescription(t, td2, getThingDescription(t, changedResource))
 }

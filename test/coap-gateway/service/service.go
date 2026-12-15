@@ -68,22 +68,21 @@ func newListener(cfg Config) (coapTcpServer.Listener, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot create tcp-tls listener: %w", err)
 	}
-	closeFn := (func() {
+	closeFn := func() {
 		if errC := listener.Close(); errC != nil {
 			fmt.Printf("failed to close tcp-tls listener: %v\n", errC)
 		}
-	})
+	}
 	return listener, closeFn, nil
 }
 
 // New creates server.
 func New(ctx context.Context, cfg Config, getHandler GetServiceHandler) (*Service, error) {
-	var closeFn []func()
 	listener, closeListener, err := newListener(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("cannot create listener: %w", err)
 	}
-	closeFn = append(closeFn, closeListener)
+	closeFn := []func(){closeListener}
 
 	ctx, cancel := context.WithCancel(ctx)
 

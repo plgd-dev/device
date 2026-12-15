@@ -24,15 +24,13 @@ import (
 )
 
 func DockerStopDevsim(t *testing.T) {
-	cmd := exec.Command("docker")
-	cmd.Args = []string{"docker", "kill", DockerDevsimName}
+	cmd := exec.CommandContext(t.Context(), "docker", "kill", DockerDevsimName)
 	err := cmd.Run()
 	require.NoError(t, err)
 }
 
 func DockerStartDevsim(t *testing.T) {
-	cmd := exec.Command("docker")
-	cmd.Args = []string{"docker", "start", DockerDevsimName}
+	cmd := exec.CommandContext(t.Context(), "docker", "start", DockerDevsimName)
 	err := cmd.Run()
 	require.NoError(t, err)
 }
