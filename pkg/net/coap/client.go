@@ -37,6 +37,7 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message/status"
 	"github.com/plgd-dev/go-coap/v3/options"
 	"github.com/plgd-dev/go-coap/v3/tcp"
+	tcpClient "github.com/plgd-dev/go-coap/v3/tcp/client"
 	"github.com/plgd-dev/go-coap/v3/udp"
 )
 
@@ -454,17 +455,29 @@ func getDefaultTCPOptions(ctx context.Context) []tcp.Option {
 
 func DialTCPSecure(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
-	// go-coap's tcp.Dial bounds the TLS handshake by its own timeout, so connect here: ctx bounds the dial and the handshake together
-	dialer := tls.Dialer{Config: tlsCfg}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	dopts := make([]tcp.Option, 0, len(opts)+4)
+	dopts = append(dopts, getDefaultTCPOptions(ctx)...)
+	dopts = append(dopts, opts...)
+	cfg := tcpClient.DefaultConfig
+	for _, o := range dopts {
+		o.TCPClientApply(&cfg)
+	}
+	if tlsCfg == nil {
+		tlsCfg = cfg.TLSCfg
+	}
+	// go-coap's tcp.Dial bounds the TLS handshake by its own timeout, so connect here: as before, the dialer's
+	// timeout (from the ctx deadline or go-coap's default) and ctx bound the connect and the handshake together
+	var conn net.Conn
+	var err error
+	if tlsCfg != nil {
+		dialer := tls.Dialer{NetDialer: cfg.Dialer, Config: tlsCfg}
+		conn, err = dialer.DialContext(ctx, cfg.Net, addr)
+	} else {
+		conn, err = cfg.Dialer.DialContext(ctx, cfg.Net, addr)
+	}
 	if err != nil {
 		return nil, err
 	}
-	dopts := make([]tcp.Option, 0, len(opts)+3)
-	dopts = append(dopts, options.WithErrors(func(error) {
-		// ignore by default
-	}), options.WithMessagePool(pool.New(0, 0)))
-	dopts = append(dopts, opts...)
 	dopts = append(dopts, options.WithCloseSocket())
 	c, err := tcp.Client(conn, dopts...)
 	if err != nil {
