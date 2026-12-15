@@ -388,8 +388,8 @@ func DialUDP(ctx context.Context, addr string, opts ...udp.Option) (*ClientClose
 
 func DialTCP(ctx context.Context, addr string, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
-	dopts := make([]tcp.Option, 0, len(opts)+5)
-	dopts = append(dopts, getDefaultTCPOptions(ctx, nil)...)
+	dopts := make([]tcp.Option, 0, len(opts)+3)
+	dopts = append(dopts, getDefaultTCPOptions(ctx)...)
 	dopts = append(dopts, opts...)
 	c, err := tcp.Dial(addr, dopts...)
 	if err != nil {
@@ -437,34 +437,38 @@ func NewVerifyPeerCertificate(rootCAs *x509.CertPool, verifyPeerCertificate func
 	}
 }
 
-func getDefaultTCPOptions(ctx context.Context, tlsCfg *tls.Config) []tcp.Option {
-	dopts := make([]tcp.Option, 0, 5)
+func getDefaultTCPOptions(ctx context.Context) []tcp.Option {
+	dopts := make([]tcp.Option, 0, 3)
 	dopts = append(dopts, options.WithErrors(func(error) {
 		// ignore by default
 	}), options.WithMessagePool(pool.New(0, 0)))
-	if tlsCfg != nil {
-		dopts = append(dopts, options.WithTLS(tlsCfg))
-	}
 	deadline, ok := ctx.Deadline()
 	if ok {
 		// a timeout that is not positive means no timeout, so an expired context gets the shortest one
-		timeout := max(time.Until(deadline), time.Nanosecond)
-		// go-coap runs the TLS handshake after the dialer connects, bounded by the handshake timeout and not by the dialer
 		dopts = append(dopts, options.WithDialer(&net.Dialer{
-			Timeout: timeout,
-		}), options.WithHandshakeTimeout(timeout))
+			Timeout: max(time.Until(deadline), time.Nanosecond),
+		}))
 	}
 	return dopts
 }
 
 func DialTCPSecure(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
-	dopts := make([]tcp.Option, 0, len(opts)+5)
-	dopts = append(dopts, getDefaultTCPOptions(ctx, tlsCfg)...)
-	dopts = append(dopts, opts...)
-	c, err := tcp.Dial(addr, dopts...)
+	// go-coap's tcp.Dial bounds the TLS handshake by its own timeout, so connect here: ctx bounds the dial and the handshake together
+	dialer := tls.Dialer{Config: tlsCfg}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
+	}
+	dopts := make([]tcp.Option, 0, len(opts)+3)
+	dopts = append(dopts, options.WithErrors(func(error) {
+		// ignore by default
+	}), options.WithMessagePool(pool.New(0, 0)))
+	dopts = append(dopts, opts...)
+	dopts = append(dopts, options.WithCloseSocket())
+	c, err := tcp.Client(conn, dopts...)
+	if err != nil {
+		return nil, errors.Join(err, conn.Close())
 	}
 	c.AddOnClose(func() {
 		h.OnClose(nil)

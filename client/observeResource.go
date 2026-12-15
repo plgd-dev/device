@@ -137,6 +137,8 @@ func (h *observationHandler) HandleFirstMessage(ctx context.Context) {
 	if h.firstMessage == nil {
 		return
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	h.handleMessageLocked(ctx, h.firstMessage)
 }
 
