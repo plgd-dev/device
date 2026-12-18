@@ -40,7 +40,7 @@ type deviceOwnershipBackend struct {
 	jwtClaimOwnerID     string
 	app                 ApplicationCallback
 	dialTLS             core.DialTLS
-	dialDTLS            core.DialDTLS
+	dialDTLS            dtlsDialer
 	sign                SignFunc
 }
 
@@ -49,7 +49,7 @@ type DeviceOwnershipBackendConfig struct {
 	Sign            SignFunc
 }
 
-func newDeviceOwnershipBackendFromConfig(app ApplicationCallback, dialTLS core.DialTLS, dialDTLS core.DialDTLS,
+func newDeviceOwnershipBackendFromConfig(app ApplicationCallback, dialTLS core.DialTLS, dialDTLS dtlsDialer,
 	cfg *DeviceOwnershipBackendConfig,
 ) (*deviceOwnershipBackend, error) {
 	if cfg == nil {

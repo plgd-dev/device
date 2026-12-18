@@ -55,12 +55,12 @@ type deviceOwnershipSDK struct {
 	identityCertificate  tls.Certificate
 	identityCACert       []*x509.Certificate
 	dialTLS              core.DialTLS
-	dialDTLS             core.DialDTLS
+	dialDTLS             dtlsDialer
 	app                  ApplicationCallback
 }
 
 func newDeviceOwnershipSDKFromConfig(app ApplicationCallback, dialTLS core.DialTLS,
-	dialDLTS core.DialDTLS, cfg *DeviceOwnershipSDKConfig,
+	dialDLTS dtlsDialer, cfg *DeviceOwnershipSDKConfig,
 ) (*deviceOwnershipSDK, error) {
 	certExpiry := time.Hour * 24 * 365 * 10
 	var err error
@@ -83,7 +83,7 @@ func newDeviceOwnershipSDKFromConfig(app ApplicationCallback, dialTLS core.DialT
 }
 
 func newDeviceOwnershipSDK(app ApplicationCallback, sdkDeviceID string, dialTLS core.DialTLS,
-	dialDTLS core.DialDTLS, signerCert *tls.Certificate, validFrom string, certExpiry time.Duration, crlDistributionPoints []string, createSigner func(caCert []*x509.Certificate, caKey crypto.PrivateKey, validNotBefore, validNotAfter time.Time, crlDistributionPoints []string) (core.CertificateSigner, error),
+	dialDTLS dtlsDialer, signerCert *tls.Certificate, validFrom string, certExpiry time.Duration, crlDistributionPoints []string, createSigner func(caCert []*x509.Certificate, caKey crypto.PrivateKey, validNotBefore, validNotAfter time.Time, crlDistributionPoints []string) (core.CertificateSigner, error),
 ) (*deviceOwnershipSDK, error) {
 	if validFrom == "" {
 		validFrom = "now-1m"
@@ -117,7 +117,7 @@ func newDeviceOwnershipSDK(app ApplicationCallback, sdkDeviceID string, dialTLS 
 }
 
 func getOTMManufacturer(app ApplicationCallback, dialTLS core.DialTLS,
-	dialDTLS core.DialDTLS,
+	dialDTLS dtlsDialer,
 ) (otm.Client, error) {
 	mfgCA, err := app.GetManufacturerCertificateAuthorities()
 	if err != nil {
@@ -128,10 +128,10 @@ func getOTMManufacturer(app ApplicationCallback, dialTLS core.DialTLS,
 		return nil, err
 	}
 
-	return manufacturer.NewClient(mfgCert, mfgCA, manufacturer.WithDialDTLS(dialDTLS), manufacturer.WithDialTLS(dialTLS)), nil
+	return manufacturer.NewClient(mfgCert, mfgCA, dialDTLS.manufacturerOption(), manufacturer.WithDialTLS(dialTLS)), nil
 }
 
-func getOtmClients(app ApplicationCallback, dialTLS core.DialTLS, dialDTLS core.DialDTLS, otmTypes []OTMType) ([]otm.Client, error) {
+func getOtmClients(app ApplicationCallback, dialTLS core.DialTLS, dialDTLS dtlsDialer, otmTypes []OTMType) ([]otm.Client, error) {
 	otmClients := make([]otm.Client, 0, 2)
 	for _, otmType := range otmTypes {
 		switch otmType {
@@ -142,7 +142,7 @@ func getOtmClients(app ApplicationCallback, dialTLS core.DialTLS, dialDTLS core.
 			}
 			otmClients = append(otmClients, otm)
 		case OTMType_JustWorks:
-			otmClients = append(otmClients, justworks.NewClient(justworks.WithDialDTLS(dialDTLS)))
+			otmClients = append(otmClients, justworks.NewClient(dialDTLS.justWorksOption()))
 		default:
 			return nil, fmt.Errorf("unsupported ownership transfer method: %v", otmType)
 		}
@@ -186,4 +186,26 @@ func (o *deviceOwnershipSDK) GetIdentityCACerts() ([]*x509.Certificate, error) {
 		return nil, errors.New("client is not initialized")
 	}
 	return o.identityCACert, nil
+}
+
+// dtlsDialer is the DTLS dialer of the ownership transfer methods: the deprecated one that takes
+// a pion/dtls v3 configuration or the one that uses pion/dtls v4. Without either, the methods use
+// their default pion/dtls v4 dialer.
+type dtlsDialer struct {
+	v3 core.DialDTLS
+	v4 core.DialDTLSv4
+}
+
+func (d dtlsDialer) manufacturerOption() manufacturer.OptionFunc {
+	if d.v4 != nil {
+		return manufacturer.WithDialDTLSv4(d.v4)
+	}
+	return manufacturer.WithDialDTLS(d.v3)
+}
+
+func (d dtlsDialer) justWorksOption() justworks.OptionFunc {
+	if d.v4 != nil {
+		return justworks.WithDialDTLSv4(d.v4)
+	}
+	return justworks.WithDialDTLS(d.v3)
 }

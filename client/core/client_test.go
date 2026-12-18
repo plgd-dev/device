@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pion/dtls/v3"
 	"github.com/plgd-dev/device/v2/client/core"
 	"github.com/plgd-dev/device/v2/client/core/otm"
 	justworks "github.com/plgd-dev/device/v2/client/core/otm/just-works"
@@ -33,6 +32,7 @@ import (
 	pkgX509 "github.com/plgd-dev/device/v2/pkg/security/x509"
 	"github.com/plgd-dev/device/v2/schema"
 	"github.com/plgd-dev/device/v2/test"
+	coapDtls "github.com/plgd-dev/go-coap/v3/dtls"
 	"github.com/plgd-dev/go-coap/v3/tcp"
 	"github.com/plgd-dev/go-coap/v3/udp"
 	"github.com/stretchr/testify/require"
@@ -76,7 +76,7 @@ func NewTestSecureClientWithCert(cert tls.Certificate, disableDTLS, disableTCPTL
 
 	var manOpts []manufacturer.OptionFunc
 	if disableDTLS {
-		manOpts = append(manOpts, manufacturer.WithDialDTLS(func(context.Context, string, *dtls.Config, ...udp.Option) (*coap.ClientCloseHandler, error) {
+		manOpts = append(manOpts, manufacturer.WithDialDTLSv4(func(context.Context, string, coapDtls.DTLSv4ClientOptions, ...udp.Option) (*coap.ClientCloseHandler, error) {
 			return nil, pkgError.NotSupported()
 		}))
 	}
@@ -91,7 +91,7 @@ func NewTestSecureClientWithCert(cert tls.Certificate, disableDTLS, disableTCPTL
 
 	var opts []core.OptionFunc
 	if disableDTLS {
-		opts = append(opts, core.WithDialDTLS(func(context.Context, string, *dtls.Config, ...udp.Option) (*coap.ClientCloseHandler, error) {
+		opts = append(opts, core.WithDialDTLSv4(func(context.Context, string, coapDtls.DTLSv4ClientOptions, ...udp.Option) (*coap.ClientCloseHandler, error) {
 			return nil, pkgError.NotSupported()
 		}))
 	}

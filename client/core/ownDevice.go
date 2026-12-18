@@ -24,7 +24,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/pion/dtls/v3"
+	piondtls "github.com/pion/dtls/v4"
+	cryptosuite "github.com/pion/dtls/v4/pkg/crypto/ciphersuite"
 	"github.com/plgd-dev/device/v2/client/core/otm"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
@@ -40,6 +41,7 @@ import (
 	"github.com/plgd-dev/device/v2/schema/sdi"
 	"github.com/plgd-dev/device/v2/schema/softwareupdate"
 	"github.com/plgd-dev/device/v2/schema/sp"
+	coapDtls "github.com/plgd-dev/go-coap/v3/dtls"
 	kitNet "github.com/plgd-dev/kit/v2/net"
 )
 
@@ -477,14 +479,13 @@ func getDTLSClient(ctx context.Context, psk []byte, sdkID, addr string, oc otm.C
 		return nil, MakeInternal(otmErrorf(oc, "invalid sdkID %v: %w", sdkID, err))
 	}
 	idBin, _ := id.MarshalBinary()
-	dtlsConfig := dtls.Config{
-		PSKIdentityHint: idBin,
-		PSK: func([]byte) ([]byte, error) {
-			return psk, nil
-		},
-		CipherSuites: []dtls.CipherSuiteID{dtls.TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256},
-	}
-	pskConn, err := coap.DialUDPSecure(ctx, addr, &dtlsConfig)
+	dtlsCfg := coapDtls.NewDTLSv4ClientOptions(
+		piondtls.WithPSK(func() ([]piondtls.PSK, error) {
+			return []piondtls.PSK{{Identity: idBin, Key: psk}}, nil
+		}, nil),
+		piondtls.WithCipherSuites(cryptosuite.TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256),
+	).WithoutHostnameVerification()
+	pskConn, err := coap.DialUDPSecureV4(ctx, addr, dtlsCfg)
 	if err != nil {
 		return nil, MakeUnavailable(otmErrorf(oc, "cannot create connection for finish ownership transfer: %w", err))
 	}

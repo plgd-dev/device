@@ -30,15 +30,25 @@ import (
 	"github.com/pion/dtls/v3/pkg/protocol/recordlayer"
 )
 
+const (
+	prfMacLen = 32
+	prfKeyLen = 16
+	prfIvLen  = 16
+)
+
 var ErrCipherSuiteNotReady = errors.New("CipherSuite is not ready")
 
-// TLSAecdhAes128Sha256 implements the TLS_ADH_AES128_SHA256 CipherSuite
+// TLSAecdhAes128Sha256 implements the TLS_ADH_AES128_SHA256 CipherSuite for pion/dtls v3
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version; use TLSAecdhAes128Sha256V4.
 type TLSAecdhAes128Sha256 struct {
 	cbc atomic.Value // *cryptoCBC
 	id  dtls.CipherSuiteID
 }
 
-// NewTLSAecdhAes128Sha256 create cipher. By RFC id must be `0xC018` but just works uses 0xff00
+// NewTLSAecdhAes128Sha256 create cipher for pion/dtls v3. By RFC id must be `0xC018` but just works uses 0xff00
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version; use NewTLSAecdhAes128Sha256V4.
 func NewTLSAecdhAes128Sha256(id dtls.CipherSuiteID) *TLSAecdhAes128Sha256 {
 	return &TLSAecdhAes128Sha256{
 		id: id,
@@ -85,12 +95,6 @@ func (c *TLSAecdhAes128Sha256) IsInitialized() bool {
 
 // Init initializes the internal Cipher with keying material
 func (c *TLSAecdhAes128Sha256) Init(masterSecret, clientRandom, serverRandom []byte, isClient bool) error {
-	const (
-		prfMacLen = 32
-		prfKeyLen = 16
-		prfIvLen  = 16
-	)
-
 	keys, err := prf.GenerateEncryptionKeys(masterSecret, clientRandom, serverRandom, prfMacLen, prfKeyLen, prfIvLen, c.HashFunc())
 	if err != nil {
 		return err

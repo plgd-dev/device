@@ -139,8 +139,8 @@ linters:
         text: 'G703:|G706:'
       - linters:
           - staticcheck
-        # moving to the options-based pion/dtls API is a separate change
-        text: 'SA1019: github\.com/pion/dtls/v3\.Config is deprecated'
+        # pion/dtls v3 stays supported, deprecated, next to pion/dtls v4 until the next major version
+        text: 'SA1019: .*(github\.com/pion/dtls/v3\.Config is deprecated|pion/dtls v3 support will be removed)'
       - linters:
           - gocognit
           - goconst

@@ -19,6 +19,7 @@ package coap_test
 import (
 	"crypto/ecdsa"
 	"crypto/x509"
+	"errors"
 	"testing"
 	"time"
 
@@ -73,4 +74,55 @@ func TestVerifyCloudCertificate(t *testing.T) {
 
 	err = coap.VerifyCloudCertificate(cert[0], cloudID)
 	require.NoError(t, err)
+}
+
+func TestNewVerifyPeerCertificate(t *testing.T) {
+	cfg := generateCertificate.Configuration{
+		ValidFor: time.Minute,
+	}
+	rootCA, rootCAKey := generateRootCA(t, cfg)
+	rootCAs := x509.NewCertPool()
+	rootCAs.AddCert(rootCA[0])
+	otherRootCA, _ := generateRootCA(t, cfg)
+	otherRootCAs := x509.NewCertPool()
+	otherRootCAs.AddCert(otherRootCA[0])
+
+	key, err := cfg.GenerateKey()
+	require.NoError(t, err)
+	id := uuid.New()
+	certPem, err := generateCertificate.GenerateIdentityCert(cfg, id.String(), key, rootCA, rootCAKey)
+	require.NoError(t, err)
+	cert, err := pkgX509.ParsePemCertificates(certPem)
+	require.NoError(t, err)
+	rawCerts := [][]byte{cert[0].Raw}
+
+	errRejected := errors.New("rejected")
+	tests := []struct {
+		name      string
+		rootCAs   *x509.CertPool
+		verify    func(*x509.Certificate) error
+		raw       [][]byte
+		wantErr   bool
+		wantErrIs error
+	}{
+		{name: "valid chain", rootCAs: rootCAs, raw: rawCerts},
+		{name: "valid chain and identity", rootCAs: rootCAs, verify: coap.VerifyIdentityCertificate, raw: rawCerts},
+		{name: "rejected by the peer verifier", rootCAs: rootCAs, verify: func(*x509.Certificate) error { return errRejected }, raw: rawCerts, wantErr: true, wantErrIs: errRejected},
+		{name: "rejected by another cloud ID", rootCAs: rootCAs, verify: func(c *x509.Certificate) error { return coap.VerifyCloudCertificate(c, uuid.New()) }, raw: rawCerts, wantErr: true},
+		{name: "unknown root", rootCAs: otherRootCAs, raw: rawCerts, wantErr: true},
+		{name: "empty chain", rootCAs: rootCAs, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := coap.NewVerifyPeerCertificate(tt.rootCAs, tt.verify)(tt.raw, nil)
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			if tt.wantErrIs != nil {
+				require.ErrorIs(t, err, tt.wantErrIs)
+			}
+		})
+	}
 }
