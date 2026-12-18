@@ -431,10 +431,7 @@ func NewVerifyPeerCertificate(rootCAs *x509.CertPool, verifyPeerCertificate func
 		if verifyPeerCertificate == nil {
 			return nil
 		}
-		if verifyPeerCertificate(certs[0]) != nil {
-			return err
-		}
-		return nil
+		return verifyPeerCertificate(certs[0])
 	}
 }
 

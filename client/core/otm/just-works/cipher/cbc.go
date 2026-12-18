@@ -78,11 +78,11 @@ func newCBC(localKey, localIV, localMAC, remoteKey, remoteIV, remoteMAC []byte, 
 		return nil, errLengthMismatch
 	}
 
-	writeCBC, ok := cipher.NewCBCEncrypter(writeBlock, bytes.Clone(localIV)).(cbcMode)
+	writeCBC, ok := cipher.NewCBCEncrypter(writeBlock, bytes.Clone(localIV)).(cbcMode) // NOSONAR: the OCF just works cipher suite is CBC; records are authenticated by HMAC, checked in constant time
 	if !ok {
 		return nil, errFailedToCast
 	}
-	readCBC, ok := cipher.NewCBCDecrypter(readBlock, bytes.Clone(remoteIV)).(cbcMode)
+	readCBC, ok := cipher.NewCBCDecrypter(readBlock, bytes.Clone(remoteIV)).(cbcMode) // NOSONAR: the OCF just works cipher suite is CBC; records are authenticated by HMAC, checked in constant time
 	if !ok {
 		return nil, errFailedToCast
 	}
