@@ -20,20 +20,26 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/pion/dtls/v3"
+	piondtls "github.com/pion/dtls/v4"
+	cryptosuite "github.com/pion/dtls/v4/pkg/crypto/ciphersuite"
 	"github.com/plgd-dev/device/v2/client/core/otm/just-works/cipher"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
 	"github.com/plgd-dev/device/v2/schema/doxm"
+	coapDtls "github.com/plgd-dev/go-coap/v3/dtls"
 	"github.com/plgd-dev/go-coap/v3/udp"
 	kitNet "github.com/plgd-dev/kit/v2/net"
 )
+
+// justWorksCipherSuiteID is the anonymous cipher suite of the just works ownership transfer method.
+// By RFC 4492 it would be TLS_ECDH_anon_WITH_AES_128_CBC_SHA256, but OCF uses the private value 0xff00.
+const justWorksCipherSuiteID = cryptosuite.ID(0xff00)
 
 type Client struct {
 	dialDTLS DialDTLS
 }
 
-type DialDTLS = func(ctx context.Context, addr string, dtlsCfg *dtls.Config, opts ...udp.Option) (*coap.ClientCloseHandler, error)
+type DialDTLS = func(ctx context.Context, addr string, dtlsCfg coapDtls.DTLSv4ClientOptions, opts ...udp.Option) (*coap.ClientCloseHandler, error)
 
 type OptionFunc func(Client) Client
 
@@ -62,13 +68,18 @@ func (*Client) Type() doxm.OwnerTransferMethod {
 
 func (c *Client) Dial(ctx context.Context, addr kitNet.Addr) (*coap.ClientCloseHandler, error) {
 	if schema.Scheme(addr.GetScheme()) == schema.UDPSecureScheme {
-		tlsConfig := dtls.Config{
-			CustomCipherSuites: func() []dtls.CipherSuite {
-				return []dtls.CipherSuite{cipher.NewTLSAecdhAes128Sha256(dtls.CipherSuiteID(0xff00))}
-			},
-			CipherSuites: []dtls.CipherSuiteID{},
+		anonSuite, err := cipher.NewTLSAecdhAes128Sha256(justWorksCipherSuiteID)
+		if err != nil {
+			return nil, fmt.Errorf("cannot create just works cipher suite: %w", err)
 		}
-		return c.dialDTLS(ctx, addr.String(), &tlsConfig)
+		// the custom cipher suites are offered ahead of the default ones; a device in the just works
+		// ownership transfer method negotiates only the anonymous one
+		dtlsCfg := coapDtls.NewDTLSv4ClientOptions(
+			piondtls.WithCustomCipherSuites(func() []cryptosuite.Suite {
+				return []cryptosuite.Suite{anonSuite}
+			}),
+		).WithoutHostnameVerification()
+		return c.dialDTLS(ctx, addr.String(), dtlsCfg)
 	}
 	return nil, fmt.Errorf("cannot dial to url %v: scheme %v not supported", addr.URL(), addr.GetScheme())
 }

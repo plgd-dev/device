@@ -138,10 +138,6 @@ linters:
         path: ^test/
         text: 'G703:|G706:'
       - linters:
-          - staticcheck
-        # moving to the options-based pion/dtls API is a separate change
-        text: 'SA1019: github\.com/pion/dtls/v3\.Config is deprecated'
-      - linters:
           - gocognit
           - goconst
           - gocyclo

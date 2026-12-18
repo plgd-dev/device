@@ -22,17 +22,19 @@ import (
 	"crypto/x509"
 	"fmt"
 
-	"github.com/pion/dtls/v3"
+	piondtls "github.com/pion/dtls/v4"
+	cryptosuite "github.com/pion/dtls/v4/pkg/crypto/ciphersuite"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
 	"github.com/plgd-dev/device/v2/schema/doxm"
+	coapDtls "github.com/plgd-dev/go-coap/v3/dtls"
 	"github.com/plgd-dev/go-coap/v3/tcp"
 	"github.com/plgd-dev/go-coap/v3/udp"
 	kitNet "github.com/plgd-dev/kit/v2/net"
 )
 
 type (
-	DialDTLS = func(ctx context.Context, addr string, dtlsCfg *dtls.Config, opts ...udp.Option) (*coap.ClientCloseHandler, error)
+	DialDTLS = func(ctx context.Context, addr string, dtlsCfg coapDtls.DTLSv4ClientOptions, opts ...udp.Option) (*coap.ClientCloseHandler, error)
 	DialTLS  = func(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*coap.ClientCloseHandler, error)
 )
 
@@ -92,13 +94,14 @@ func (c *Client) Dial(ctx context.Context, addr kitNet.Addr) (*coap.ClientCloseH
 			rootCAs.AddCert(ca)
 		}
 
-		tlsConfig := dtls.Config{
-			InsecureSkipVerify:    true,
-			CipherSuites:          []dtls.CipherSuiteID{dtls.TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8, dtls.TLS_ECDHE_ECDSA_WITH_AES_128_CCM},
-			Certificates:          []tls.Certificate{c.manufacturerCertificate},
-			VerifyPeerCertificate: coap.NewVerifyPeerCertificate(rootCAs, func(*x509.Certificate) error { return nil }),
-		}
-		return c.dialDTLS(ctx, addr.String(), &tlsConfig)
+		// the device is identified by the UUID in the Common Name of its certificate, not by a host name
+		dtlsCfg := coapDtls.NewDTLSv4ClientOptions(
+			piondtls.WithInsecureSkipVerify(true),
+			piondtls.WithCipherSuites(cryptosuite.TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8, cryptosuite.TLS_ECDHE_ECDSA_WITH_AES_128_CCM),
+			piondtls.WithCertificates(c.manufacturerCertificate),
+			piondtls.WithVerifyPeerCertificate(coap.NewVerifyPeerCertificate(rootCAs, func(*x509.Certificate) error { return nil })),
+		).WithoutHostnameVerification()
+		return c.dialDTLS(ctx, addr.String(), dtlsCfg)
 	case schema.TCPSecureScheme:
 		rootCAs := x509.NewCertPool()
 		for _, ca := range c.manufacturerCA {

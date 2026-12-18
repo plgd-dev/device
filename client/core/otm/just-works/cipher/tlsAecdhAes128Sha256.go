@@ -18,31 +18,40 @@ package cipher
 
 import (
 	"crypto/sha256"
-	"errors"
-	"fmt"
 	"hash"
-	"sync/atomic"
 
-	"github.com/pion/dtls/v3"
-	"github.com/pion/dtls/v3/pkg/crypto/ciphersuite"
-	"github.com/pion/dtls/v3/pkg/crypto/clientcertificate"
-	"github.com/pion/dtls/v3/pkg/crypto/prf"
-	"github.com/pion/dtls/v3/pkg/protocol/recordlayer"
+	cryptosuite "github.com/pion/dtls/v4/pkg/crypto/ciphersuite"
+	"github.com/pion/dtls/v4/pkg/crypto/clientcertificate"
+	"github.com/pion/dtls/v4/pkg/crypto/prf"
 )
 
-var ErrCipherSuiteNotReady = errors.New("CipherSuite is not ready")
+const (
+	prfMacLen = 32
+	prfKeyLen = 16
+	prfIvLen  = 16
+	// maxPlaintextRecordLen is the maximal length of a DTLS 1.2 plaintext record
+	maxPlaintextRecordLen = 1 << 14
+	aesBlockLen           = 16
+)
 
 // TLSAecdhAes128Sha256 implements the TLS_ADH_AES128_SHA256 CipherSuite
 type TLSAecdhAes128Sha256 struct {
-	cbc atomic.Value // *cryptoCBC
-	id  dtls.CipherSuiteID
+	id           cryptosuite.ID
+	capabilities cryptosuite.Capabilities
 }
 
+var _ cryptosuite.ConnectionSuite = (*TLSAecdhAes128Sha256)(nil)
+
 // NewTLSAecdhAes128Sha256 create cipher. By RFC id must be `0xC018` but just works uses 0xff00
-func NewTLSAecdhAes128Sha256(id dtls.CipherSuiteID) *TLSAecdhAes128Sha256 {
-	return &TLSAecdhAes128Sha256{
-		id: id,
+func NewTLSAecdhAes128Sha256(id cryptosuite.ID) (*TLSAecdhAes128Sha256, error) {
+	capabilities, err := cryptosuite.NewCBCCapabilities(maxPlaintextRecordLen, sha256.Size, aesBlockLen)
+	if err != nil {
+		return nil, err
 	}
+	return &TLSAecdhAes128Sha256{
+		id:           id,
+		capabilities: capabilities,
+	}, nil
 }
 
 // CertificateType returns what type of certificate this CipherSuite exchanges
@@ -51,12 +60,12 @@ func (c *TLSAecdhAes128Sha256) CertificateType() clientcertificate.Type {
 }
 
 // ID returns the ID of the CipherSuite
-func (c *TLSAecdhAes128Sha256) ID() dtls.CipherSuiteID {
+func (c *TLSAecdhAes128Sha256) ID() cryptosuite.ID {
 	return c.id
 }
 
-func (c *TLSAecdhAes128Sha256) KeyExchangeAlgorithm() dtls.CipherSuiteKeyExchangeAlgorithm {
-	return dtls.CipherSuiteKeyExchangeAlgorithmEcdhe
+func (c *TLSAecdhAes128Sha256) KeyExchangeAlgorithm() cryptosuite.KeyExchangeAlgorithm {
+	return cryptosuite.KeyExchangeAlgorithmEcdhe
 }
 
 func (c *TLSAecdhAes128Sha256) ECC() bool {
@@ -73,64 +82,27 @@ func (c *TLSAecdhAes128Sha256) HashFunc() func() hash.Hash {
 }
 
 // AuthenticationType controls what authentication method is using during the handshake
-func (c *TLSAecdhAes128Sha256) AuthenticationType() dtls.CipherSuiteAuthenticationType {
-	return dtls.CipherSuiteAuthenticationTypeAnonymous
+func (c *TLSAecdhAes128Sha256) AuthenticationType() cryptosuite.AuthenticationType {
+	return cryptosuite.AuthenticationTypeAnonymous
 }
 
-// IsInitialized returns if the CipherSuite has keying material and can
-// encrypt/decrypt packets
-func (c *TLSAecdhAes128Sha256) IsInitialized() bool {
-	return c.cbc.Load() != nil
+// Capabilities returns the record protection metadata of the CipherSuite: DTLS 1.2 AES-128-CBC with HMAC-SHA256
+func (c *TLSAecdhAes128Sha256) Capabilities() cryptosuite.Capabilities {
+	return c.capabilities
 }
 
-// Init initializes the internal Cipher with keying material
-func (c *TLSAecdhAes128Sha256) Init(masterSecret, clientRandom, serverRandom []byte, isClient bool) error {
-	const (
-		prfMacLen = 32
-		prfKeyLen = 16
-		prfIvLen  = 16
-	)
-
-	keys, err := prf.GenerateEncryptionKeys(masterSecret, clientRandom, serverRandom, prfMacLen, prfKeyLen, prfIvLen, c.HashFunc())
+// NewConnectionProtection derives the record protection of a connection from its keying material
+func (c *TLSAecdhAes128Sha256) NewConnectionProtection(material cryptosuite.KeyMaterial) (cryptosuite.Protection, error) {
+	keys, err := prf.GenerateEncryptionKeys(material.MasterSecret(), material.ClientRandom(), material.ServerRandom(), prfMacLen, prfKeyLen, prfIvLen, c.HashFunc())
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	var cbc *ciphersuite.CBC
-	if isClient {
-		cbc, err = ciphersuite.NewCBC(
-			keys.ClientWriteKey, keys.ClientWriteIV, keys.ClientMACKey,
-			keys.ServerWriteKey, keys.ServerWriteIV, keys.ServerMACKey,
-			sha256.New,
-		)
-	} else {
-		cbc, err = ciphersuite.NewCBC(
-			keys.ServerWriteKey, keys.ServerWriteIV, keys.ServerMACKey,
-			keys.ClientWriteKey, keys.ClientWriteIV, keys.ClientMACKey,
-			sha256.New,
-		)
+	switch material.Role() {
+	case cryptosuite.EndpointRoleClient:
+		return newCBC(keys.ClientWriteKey, keys.ClientWriteIV, keys.ClientMACKey, keys.ServerWriteKey, keys.ServerWriteIV, keys.ServerMACKey, sha256.New)
+	case cryptosuite.EndpointRoleServer:
+		return newCBC(keys.ServerWriteKey, keys.ServerWriteIV, keys.ServerMACKey, keys.ClientWriteKey, keys.ClientWriteIV, keys.ClientMACKey, sha256.New)
+	default:
+		return nil, cryptosuite.ErrInvalidCapabilities
 	}
-	c.cbc.Store(cbc)
-
-	return err
-}
-
-// Encrypt encrypts a single TLS RecordLayer
-func (c *TLSAecdhAes128Sha256) Encrypt(pkt *recordlayer.RecordLayer, raw []byte) ([]byte, error) {
-	cbc := c.cbc.Load()
-	if cbc == nil {
-		return nil, fmt.Errorf("unable to encrypt: %w", ErrCipherSuiteNotReady)
-	}
-
-	return cbc.(*ciphersuite.CBC).Encrypt(pkt, raw) //nolint:forcetypeassert
-}
-
-// Decrypt decrypts a single TLS RecordLayer
-func (c *TLSAecdhAes128Sha256) Decrypt(h recordlayer.Header, raw []byte) ([]byte, error) {
-	cbc := c.cbc.Load()
-	if cbc == nil {
-		return nil, fmt.Errorf("unable to decrypt: %w", ErrCipherSuiteNotReady)
-	}
-
-	return cbc.(*ciphersuite.CBC).Decrypt(h, raw) //nolint:forcetypeassert
 }

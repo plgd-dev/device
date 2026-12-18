@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	piondtls "github.com/pion/dtls/v3"
+	piondtls "github.com/pion/dtls/v4"
 	codecOcf "github.com/plgd-dev/device/v2/pkg/codec/ocf"
 	"github.com/plgd-dev/go-coap/v3/dtls"
 	"github.com/plgd-dev/go-coap/v3/message"
@@ -505,7 +505,10 @@ func getDefaultUDPOptions(ctx context.Context) []udp.Option {
 	return dopts
 }
 
-func DialUDPSecure(ctx context.Context, addr string, dtlsCfg *piondtls.Config, opts ...udp.Option) (*ClientCloseHandler, error) {
+// DialUDPSecure dials a DTLS connection. OCF devices identify themselves by the UUID in the Common Name
+// of their certificate, not by a host name, so dtlsCfg usually disables the hostname verification
+// (dtls.DTLSv4ClientOptions.WithoutHostnameVerification) and checks the peer with its own callback.
+func DialUDPSecure(ctx context.Context, addr string, dtlsCfg dtls.DTLSv4ClientOptions, opts ...udp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
 
 	dopts := make([]udp.Option, 0, len(opts)+4)

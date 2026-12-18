@@ -25,13 +25,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pion/dtls/v3"
 	"github.com/plgd-dev/device/v2/client/core"
 	"github.com/plgd-dev/device/v2/client/core/otm"
 	"github.com/plgd-dev/device/v2/internal/math"
 	"github.com/plgd-dev/device/v2/pkg/log"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
+	coapDtls "github.com/plgd-dev/go-coap/v3/dtls"
 	"github.com/plgd-dev/go-coap/v3/net/blockwise"
 	"github.com/plgd-dev/go-coap/v3/options"
 	coapSync "github.com/plgd-dev/go-coap/v3/pkg/sync"
@@ -146,7 +146,7 @@ func NewClientFromConfig(cfg *Config, app ApplicationCallback, logger core.Logge
 		opts = append(opts, tcpDialOpts...)
 		return coap.DialTCPSecure(ctx, addr, tlsCfg, opts...)
 	}
-	dialDTLS := func(ctx context.Context, addr string, dtlsCfg *dtls.Config, opts ...udp.Option) (*coap.ClientCloseHandler, error) {
+	dialDTLS := func(ctx context.Context, addr string, dtlsCfg coapDtls.DTLSv4ClientOptions, opts ...udp.Option) (*coap.ClientCloseHandler, error) {
 		opts = append(opts, udpDialOpts...)
 		return coap.DialUDPSecure(ctx, addr, dtlsCfg, opts...)
 	}

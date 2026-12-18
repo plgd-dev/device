@@ -26,9 +26,11 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/pion/dtls/v3"
+	piondtls "github.com/pion/dtls/v4"
+	cryptosuite "github.com/pion/dtls/v4/pkg/crypto/ciphersuite"
 	"github.com/plgd-dev/device/v2/pkg/net/coap"
 	"github.com/plgd-dev/device/v2/schema"
+	coapDtls "github.com/plgd-dev/go-coap/v3/dtls"
 	coapSync "github.com/plgd-dev/go-coap/v3/pkg/sync"
 	"github.com/plgd-dev/kit/v2/net"
 	"golang.org/x/sync/semaphore"
@@ -243,14 +245,14 @@ func (d *Device) dialDTLS(ctx context.Context, addr string, tlsConfig *TLSConfig
 		rootCAs.AddCert(ca)
 	}
 
-	tlsCfg := dtls.Config{
-		InsecureSkipVerify:    true,
-		ClientCAs:             rootCAs,
-		CipherSuites:          []dtls.CipherSuiteID{dtls.TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8, dtls.TLS_ECDHE_ECDSA_WITH_AES_128_CCM},
-		Certificates:          []tls.Certificate{cert},
-		VerifyPeerCertificate: coap.NewVerifyPeerCertificate(rootCAs, verifyPeerCertificate),
-	}
-	return d.cfg.DialDTLS(ctx, addr, &tlsCfg)
+	// the device is identified by the UUID in the Common Name of its certificate, not by a host name
+	dtlsCfg := coapDtls.NewDTLSv4ClientOptions(
+		piondtls.WithInsecureSkipVerify(true),
+		piondtls.WithCipherSuites(cryptosuite.TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8, cryptosuite.TLS_ECDHE_ECDSA_WITH_AES_128_CCM),
+		piondtls.WithCertificates(cert),
+		piondtls.WithVerifyPeerCertificate(coap.NewVerifyPeerCertificate(rootCAs, verifyPeerCertificate)),
+	).WithoutHostnameVerification()
+	return d.cfg.DialDTLS(ctx, addr, dtlsCfg)
 }
 
 func (d *Device) loadORCreate(addr string) (c *conn) {
