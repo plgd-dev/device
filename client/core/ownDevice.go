@@ -485,7 +485,7 @@ func getDTLSClient(ctx context.Context, psk []byte, sdkID, addr string, oc otm.C
 		}, nil),
 		piondtls.WithCipherSuites(cryptosuite.TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256),
 	).WithoutHostnameVerification()
-	pskConn, err := coap.DialUDPSecure(ctx, addr, dtlsCfg)
+	pskConn, err := coap.DialUDPSecureV4(ctx, addr, dtlsCfg)
 	if err != nil {
 		return nil, MakeUnavailable(otmErrorf(oc, "cannot create connection for finish ownership transfer: %w", err))
 	}

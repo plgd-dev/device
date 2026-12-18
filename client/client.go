@@ -148,7 +148,7 @@ func NewClientFromConfig(cfg *Config, app ApplicationCallback, logger core.Logge
 	}
 	dialDTLS := func(ctx context.Context, addr string, dtlsCfg coapDtls.DTLSv4ClientOptions, opts ...udp.Option) (*coap.ClientCloseHandler, error) {
 		opts = append(opts, udpDialOpts...)
-		return coap.DialUDPSecure(ctx, addr, dtlsCfg, opts...)
+		return coap.DialUDPSecureV4(ctx, addr, dtlsCfg, opts...)
 	}
 	dialTCP := func(ctx context.Context, addr string, opts ...tcp.Option) (*coap.ClientCloseHandler, error) {
 		opts = append(opts, tcpDialOpts...)
@@ -160,7 +160,7 @@ func NewClientFromConfig(cfg *Config, app ApplicationCallback, logger core.Logge
 	}
 
 	opts := []ClientOptionFunc{
-		WithDialDTLS(dialDTLS),
+		WithDialDTLSv4(dialDTLS),
 		WithDialTLS(dialTLS),
 		WithDialTCP(dialTCP),
 		WithDialUDP(dialUDP),
@@ -173,7 +173,7 @@ func NewClientFromConfig(cfg *Config, app ApplicationCallback, logger core.Logge
 		WithUseDeviceIDInQuery(cfg.UseDeviceIDInQuery),
 	}
 
-	deviceOwner, err := NewDeviceOwnerFromConfig(cfg, dialTLS, dialDTLS, app)
+	deviceOwner, err := NewDeviceOwnerFromConfigV4(cfg, dialTLS, dialDTLS, app)
 	if err != nil {
 		return nil, err
 	}
@@ -239,10 +239,25 @@ func WithLogger(logger core.Logger) ClientOptionFunc {
 	}
 }
 
+// WithDialDTLS sets the DTLS dialer that takes a pion/dtls v3 configuration. It replaces a dialer set by
+// WithDialDTLSv4; the option given last wins.
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version; use WithDialDTLSv4.
 func WithDialDTLS(dial core.DialDTLS) ClientOptionFunc {
 	return func(cfg ClientConfig) ClientConfig {
 		if dial != nil {
 			cfg.CoreOptions = append(cfg.CoreOptions, core.WithDialDTLS(dial))
+		}
+		return cfg
+	}
+}
+
+// WithDialDTLSv4 sets the DTLS dialer that uses pion/dtls v4. It replaces a dialer set by WithDialDTLS;
+// the option given last wins.
+func WithDialDTLSv4(dial core.DialDTLSv4) ClientOptionFunc {
+	return func(cfg ClientConfig) ClientConfig {
+		if dial != nil {
+			cfg.CoreOptions = append(cfg.CoreOptions, core.WithDialDTLSv4(dial))
 		}
 		return cfg
 	}
@@ -412,7 +427,19 @@ func (c *Client) Close(ctx context.Context) error {
 	return c.deviceCache.Close(ctx)
 }
 
+// NewDeviceOwnerFromConfig creates the device owner with a DTLS dialer that takes a pion/dtls v3 configuration.
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version; use NewDeviceOwnerFromConfigV4.
 func NewDeviceOwnerFromConfig(cfg *Config, dialTLS core.DialTLS, dialDTLS core.DialDTLS, app ApplicationCallback) (DeviceOwner, error) {
+	return newDeviceOwnerFromConfig(cfg, dialTLS, dtlsDialer{v3: dialDTLS}, app)
+}
+
+// NewDeviceOwnerFromConfigV4 creates the device owner with a DTLS dialer that uses pion/dtls v4.
+func NewDeviceOwnerFromConfigV4(cfg *Config, dialTLS core.DialTLS, dialDTLS core.DialDTLSv4, app ApplicationCallback) (DeviceOwner, error) {
+	return newDeviceOwnerFromConfig(cfg, dialTLS, dtlsDialer{v4: dialDTLS}, app)
+}
+
+func newDeviceOwnerFromConfig(cfg *Config, dialTLS core.DialTLS, dialDTLS dtlsDialer, app ApplicationCallback) (DeviceOwner, error) {
 	if cfg.DeviceOwnershipSDK != nil {
 		c, err := newDeviceOwnershipSDKFromConfig(app, dialTLS, dialDTLS, cfg.DeviceOwnershipSDK)
 		if err != nil {

@@ -22,6 +22,7 @@ import (
 	"crypto/x509"
 	"net"
 
+	piondtls "github.com/pion/dtls/v3"
 	"github.com/pion/logging"
 	pkgError "github.com/plgd-dev/device/v2/pkg/error"
 	"github.com/plgd-dev/device/v2/pkg/log"
@@ -34,12 +35,13 @@ import (
 
 // Client an OCF local client.
 type Client struct {
-	tlsConfig *TLSConfig
-	logger    Logger
-	dialDTLS  DialDTLS
-	dialTLS   DialTLS
-	dialTCP   DialTCP
-	dialUDP   DialUDP
+	tlsConfig  *TLSConfig
+	logger     Logger
+	dialDTLS   DialDTLS
+	dialDTLSv4 DialDTLSv4
+	dialTLS    DialTLS
+	dialTCP    DialTCP
+	dialUDP    DialUDP
 }
 
 func checkTLSConfig(cfg *TLSConfig) *TLSConfig {
@@ -62,10 +64,12 @@ func checkTLSConfig(cfg *TLSConfig) *TLSConfig {
 type Config struct {
 	TLSConfig *TLSConfig
 	Logger    Logger
-	DialDTLS  DialDTLS
-	DialTLS   DialTLS
-	DialTCP   DialTCP
-	DialUDP   DialUDP
+	// Deprecated: pion/dtls v3 support will be removed in a future major version; use DialDTLSv4.
+	DialDTLS   DialDTLS
+	DialDTLSv4 DialDTLSv4
+	DialTLS    DialTLS
+	DialTCP    DialTCP
+	DialUDP    DialUDP
 }
 
 type OptionFunc func(Config) Config
@@ -97,16 +101,38 @@ func WithLogger(logger Logger) OptionFunc {
 }
 
 type (
-	DialDTLS = func(ctx context.Context, addr string, dtlsCfg coapDtls.DTLSv4ClientOptions, opts ...udp.Option) (*coap.ClientCloseHandler, error)
-	DialTLS  = func(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*coap.ClientCloseHandler, error)
-	DialUDP  = func(ctx context.Context, addr string, opts ...udp.Option) (*coap.ClientCloseHandler, error)
-	DialTCP  = func(ctx context.Context, addr string, opts ...tcp.Option) (*coap.ClientCloseHandler, error)
+	// DialDTLS dials a DTLS connection with a pion/dtls v3 configuration.
+	//
+	// Deprecated: pion/dtls v3 support will be removed in a future major version; use DialDTLSv4.
+	DialDTLS = func(ctx context.Context, addr string, dtlsCfg *piondtls.Config, opts ...udp.Option) (*coap.ClientCloseHandler, error)
+	// DialDTLSv4 dials a DTLS connection with pion/dtls v4.
+	DialDTLSv4 = func(ctx context.Context, addr string, dtlsCfg coapDtls.DTLSv4ClientOptions, opts ...udp.Option) (*coap.ClientCloseHandler, error)
+	DialTLS    = func(ctx context.Context, addr string, tlsCfg *tls.Config, opts ...tcp.Option) (*coap.ClientCloseHandler, error)
+	DialUDP    = func(ctx context.Context, addr string, opts ...udp.Option) (*coap.ClientCloseHandler, error)
+	DialTCP    = func(ctx context.Context, addr string, opts ...tcp.Option) (*coap.ClientCloseHandler, error)
 )
 
+// WithDialDTLS sets the DTLS dialer that takes a pion/dtls v3 configuration. It replaces a dialer set by
+// WithDialDTLSv4; the option given last wins.
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version; use WithDialDTLSv4.
 func WithDialDTLS(dial DialDTLS) OptionFunc {
 	return func(cfg Config) Config {
 		if dial != nil {
 			cfg.DialDTLS = dial
+			cfg.DialDTLSv4 = nil
+		}
+		return cfg
+	}
+}
+
+// WithDialDTLSv4 sets the DTLS dialer that uses pion/dtls v4. It replaces a dialer set by WithDialDTLS;
+// the option given last wins.
+func WithDialDTLSv4(dial DialDTLSv4) OptionFunc {
+	return func(cfg Config) Config {
+		if dial != nil {
+			cfg.DialDTLSv4 = dial
+			cfg.DialDTLS = nil
 		}
 		return cfg
 	}
@@ -141,12 +167,13 @@ func WithDialUDP(dial DialUDP) OptionFunc {
 
 func (c *Client) getDeviceConfiguration() DeviceConfiguration {
 	return DeviceConfiguration{
-		Logger:    c.logger,
-		DialDTLS:  c.dialDTLS,
-		DialTLS:   c.dialTLS,
-		DialTCP:   c.dialTCP,
-		DialUDP:   c.dialUDP,
-		TLSConfig: c.tlsConfig,
+		Logger:     c.logger,
+		DialDTLS:   c.dialDTLS,
+		DialDTLSv4: c.dialDTLSv4,
+		DialTLS:    c.dialTLS,
+		DialTCP:    c.dialTCP,
+		DialUDP:    c.dialUDP,
+		TLSConfig:  c.tlsConfig,
 	}
 }
 
@@ -163,11 +190,11 @@ func DefaultDiscoveryConfiguration() DiscoveryConfiguration {
 
 func NewClient(opts ...OptionFunc) *Client {
 	cfg := Config{
-		Logger:   logging.NewDefaultLoggerFactory().NewLogger("client"),
-		DialDTLS: coap.DialUDPSecure,
-		DialTLS:  coap.DialTCPSecure,
-		DialTCP:  coap.DialTCP,
-		DialUDP:  coap.DialUDP,
+		Logger:     logging.NewDefaultLoggerFactory().NewLogger("client"),
+		DialDTLSv4: coap.DialUDPSecureV4,
+		DialTLS:    coap.DialTCPSecure,
+		DialTCP:    coap.DialTCP,
+		DialUDP:    coap.DialUDP,
 	}
 	for _, o := range opts {
 		cfg = o(cfg)
@@ -178,11 +205,12 @@ func NewClient(opts ...OptionFunc) *Client {
 
 	cfg.TLSConfig = checkTLSConfig(cfg.TLSConfig)
 	return &Client{
-		dialDTLS:  cfg.DialDTLS,
-		dialTLS:   cfg.DialTLS,
-		dialTCP:   cfg.DialTCP,
-		dialUDP:   cfg.DialUDP,
-		logger:    cfg.Logger,
-		tlsConfig: cfg.TLSConfig,
+		dialDTLS:   cfg.DialDTLS,
+		dialDTLSv4: cfg.DialDTLSv4,
+		dialTLS:    cfg.DialTLS,
+		dialTCP:    cfg.DialTCP,
+		dialUDP:    cfg.DialUDP,
+		logger:     cfg.Logger,
+		tlsConfig:  cfg.TLSConfig,
 	}
 }

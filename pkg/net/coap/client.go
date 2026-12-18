@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	piondtls "github.com/pion/dtls/v4"
+	piondtls "github.com/pion/dtls/v3"
 	codecOcf "github.com/plgd-dev/device/v2/pkg/codec/ocf"
 	"github.com/plgd-dev/go-coap/v3/dtls"
 	"github.com/plgd-dev/go-coap/v3/message"
@@ -505,10 +505,21 @@ func getDefaultUDPOptions(ctx context.Context) []udp.Option {
 	return dopts
 }
 
-// DialUDPSecure dials a DTLS connection. OCF devices identify themselves by the UUID in the Common Name
-// of their certificate, not by a host name, so dtlsCfg usually disables the hostname verification
-// (dtls.DTLSv4ClientOptions.WithoutHostnameVerification) and checks the peer with its own callback.
-func DialUDPSecure(ctx context.Context, addr string, dtlsCfg dtls.DTLSv4ClientOptions, opts ...udp.Option) (*ClientCloseHandler, error) {
+// DialUDPSecure dials a DTLS connection with a pion/dtls v3 configuration.
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version; use DialUDPSecureV4.
+func DialUDPSecure(ctx context.Context, addr string, dtlsCfg *piondtls.Config, opts ...udp.Option) (*ClientCloseHandler, error) {
+	return dialUDPSecure(ctx, addr, dtlsCfg, opts...)
+}
+
+// DialUDPSecureV4 dials a DTLS connection with pion/dtls v4. OCF devices identify themselves by the UUID
+// in the Common Name of their certificate, not by a host name, so dtlsCfg usually disables the hostname
+// verification (dtls.DTLSv4ClientOptions.WithoutHostnameVerification) and checks the peer with its own callback.
+func DialUDPSecureV4(ctx context.Context, addr string, dtlsCfg dtls.DTLSv4ClientOptions, opts ...udp.Option) (*ClientCloseHandler, error) {
+	return dialUDPSecure(ctx, addr, dtlsCfg, opts...)
+}
+
+func dialUDPSecure[T dtls.DTLSClientConfig](ctx context.Context, addr string, dtlsCfg T, opts ...udp.Option) (*ClientCloseHandler, error) {
 	h := NewOnCloseHandler()
 
 	dopts := make([]udp.Option, 0, len(opts)+4)
@@ -518,7 +529,10 @@ func DialUDPSecure(ctx context.Context, addr string, dtlsCfg dtls.DTLSv4ClientOp
 	if err != nil {
 		return nil, err
 	}
-	if dtlsConn, ok := c.NetConn().(*piondtls.Conn); ok {
+	// both pion/dtls v3 and v4 connections
+	if dtlsConn, ok := c.NetConn().(interface {
+		HandshakeContext(ctx context.Context) error
+	}); ok {
 		err = dtlsConn.HandshakeContext(ctx)
 		if err != nil {
 			return nil, errors.Join(err, c.Close())

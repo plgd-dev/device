@@ -56,7 +56,7 @@ func (r record) AuthenticationData(recordLen int) ([]byte, error) {
 
 func newProtections(t *testing.T) (cryptosuite.Protection, cryptosuite.Protection) {
 	t.Helper()
-	suite, err := cipher.NewTLSAecdhAes128Sha256(0xff00)
+	suite, err := cipher.NewTLSAecdhAes128Sha256V4(0xff00)
 	require.NoError(t, err)
 	require.Equal(t, cryptosuite.ID(0xff00), suite.ID())
 	require.Equal(t, cryptosuite.AuthenticationTypeAnonymous, suite.AuthenticationType())
@@ -70,7 +70,7 @@ func newProtections(t *testing.T) (cryptosuite.Protection, cryptosuite.Protectio
 	return client, server
 }
 
-func TestTLSAecdhAes128Sha256SealOpen(t *testing.T) {
+func TestTLSAecdhAes128Sha256V4SealOpen(t *testing.T) {
 	client, server := newProtections(t)
 
 	for _, size := range []int{0, 1, 15, 16, 17, 31, 32, 33, 1024} {
@@ -92,7 +92,7 @@ func TestTLSAecdhAes128Sha256SealOpen(t *testing.T) {
 	}
 }
 
-func TestTLSAecdhAes128Sha256OpenRejects(t *testing.T) {
+func TestTLSAecdhAes128Sha256V4OpenRejects(t *testing.T) {
 	client, server := newProtections(t)
 	rec := record{number: 7}
 	protected, err := client.Seal(rec, []byte("hello"))

@@ -76,7 +76,7 @@ func NewTestSecureClientWithCert(cert tls.Certificate, disableDTLS, disableTCPTL
 
 	var manOpts []manufacturer.OptionFunc
 	if disableDTLS {
-		manOpts = append(manOpts, manufacturer.WithDialDTLS(func(context.Context, string, coapDtls.DTLSv4ClientOptions, ...udp.Option) (*coap.ClientCloseHandler, error) {
+		manOpts = append(manOpts, manufacturer.WithDialDTLSv4(func(context.Context, string, coapDtls.DTLSv4ClientOptions, ...udp.Option) (*coap.ClientCloseHandler, error) {
 			return nil, pkgError.NotSupported()
 		}))
 	}
@@ -91,7 +91,7 @@ func NewTestSecureClientWithCert(cert tls.Certificate, disableDTLS, disableTCPTL
 
 	var opts []core.OptionFunc
 	if disableDTLS {
-		opts = append(opts, core.WithDialDTLS(func(context.Context, string, coapDtls.DTLSv4ClientOptions, ...udp.Option) (*coap.ClientCloseHandler, error) {
+		opts = append(opts, core.WithDialDTLSv4(func(context.Context, string, coapDtls.DTLSv4ClientOptions, ...udp.Option) (*coap.ClientCloseHandler, error) {
 			return nil, pkgError.NotSupported()
 		}))
 	}
