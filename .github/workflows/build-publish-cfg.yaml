@@ -38,7 +38,7 @@ jobs:
           echo "Number of cores: $(nproc)"
           echo "Number of threads: $(nproc --all)"
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
