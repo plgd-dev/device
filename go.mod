@@ -14,6 +14,7 @@ require (
 	github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4
 	github.com/jessevdk/go-flags v1.6.1
 	github.com/karrick/tparse/v2 v2.8.2
+	github.com/pion/dtls/v3 v3.1.16
 	github.com/pion/dtls/v4 v4.0.3
 	github.com/pion/logging v0.2.4
 	github.com/plgd-dev/go-coap/v3 v3.9.3-0.20261218111421-66ac4b058392
@@ -21,7 +22,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/ugorji/go/codec v1.3.2
 	github.com/web-of-things-open-source/thingdescription-go v0.0.0-20250521114616-3895cda67f5d
-	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001
 	golang.org/x/sync v0.25.0
 	google.golang.org/grpc v1.86.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -30,7 +31,6 @@ require (
 require (
 	github.com/dsnet/golib/memfile v1.0.0 // indirect
 	github.com/kr/text v0.2.0 // indirect
-	github.com/pion/dtls/v3 v3.1.16 // indirect
 	github.com/pion/transport/v5 v5.1.7 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
